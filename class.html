@@ -22,7 +22,7 @@
 // PAGE_VERSION must change whenever the page changes, or nothing here
 // fires. Bump it in the same edit.
 // ---------------------------------------------------------------------
-var PAGE_VERSION = '2026-11-25f';
+var PAGE_VERSION = '2026-11-29a';
 (function () {
   var checking = false, last = 0, found = '';
   function bar(v) {
@@ -698,14 +698,32 @@ function start() {
     var show = isDirty();
     bar.hidden = !show;
     document.body.classList.toggle('hasdone', show);
-    var say = $('donesay');
-    if (say) say.textContent = isIS() ? 'Your dates are saved. Tap Done to check what\'s left.'
-      : 'Finished picking? We\'ll email you one list of all your dates.';
-    var b = $('done-go');
-    if (b) { b.disabled = !!st.finishing; b.textContent = st.finishing ? 'Sending…' : 'Done'; }
+    var say = $('donesay'), b = $('done-go');
+    // In-Service saves each date as it is tapped and sends no email, so
+    // this button has never been what saves anything. Say what is
+    // actually true, and offer the thing that is actually left to do:
+    // the rest of the topics, or the calendar once they are all picked.
+    if (isIS()) {
+      var tops = st.cls.topics || [];
+      var left = tops.filter(function (g) { return !myStatus(g).seat; });
+      st.doneCal = !left.length && myDates().length > 0;
+      if (say) say.textContent = left.length
+        ? 'Saved. ' + left.length + ' of ' + tops.length + ' topic' + (tops.length === 1 ? '' : 's') + ' still to pick.'
+        : 'Saved. That\'s all ' + tops.length + ' topic' + (tops.length === 1 ? '' : 's') + ' picked.';
+      if (b) b.textContent = st.finishing ? 'Saving…'
+        : left.length ? 'See what\'s left' : st.doneCal ? 'Add my dates to my calendar' : 'Done';
+    } else {
+      st.doneCal = false;
+      if (say) say.textContent = 'Finished picking? We\'ll email you one list of all your dates.';
+      if (b) b.textContent = st.finishing ? 'Sending…' : 'Done';
+    }
+    if (b) b.disabled = !!st.finishing;
   }
   function finish() {
     if (st.finishing) return;
+    // When the button says calendar, do it on the tap itself: a phone
+    // will block the file if it arrives later on its own.
+    if (st.doneCal) { addToCalendar(); st.calJust = true; }
     if (!st.pin && !myPass()) { pinAsk(hasPin() ? 'need' : 'new', '', { op: 'done', d: '' }); return; }
     send('done', '');
   }
@@ -1604,7 +1622,10 @@ function start() {
         var saved = false;
         if (j.op === 'done') {
           setDirty(false); drawDone();
-          if (isIS() || (res && res.noEmail)) saved = true; else toast(res.message || 'Done!');
+          // The calendar already opened on the tap, so don't follow it
+          // with a card telling them to do the thing they just did.
+          if (isIS() || (res && res.noEmail)) saved = !st.calJust; else toast(res.message || 'Done!');
+          st.calJust = false;
         }
         if (!st.queue.length) {
           st.cls = res.cls; st.today = res.today || st.today;
