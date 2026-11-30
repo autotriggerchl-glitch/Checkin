@@ -24,7 +24,7 @@
 // PAGE_VERSION must change whenever the page changes, or nothing here
 // fires. Bump it in the same edit.
 // ---------------------------------------------------------------------
-var PAGE_VERSION = '2026-11-30a';
+var PAGE_VERSION = '2026-11-30b';
 (function () {
   var checking = false, last = 0, found = '';
   function bar(v) {
@@ -992,7 +992,7 @@ var PAGE_VERSION = '2026-11-30a';
     var mine = b.mine;
     var status = mine
       ? '<div class="st in"><b>✓ Your bid is in</b> (' + esc(when(mine.at)) + ')' + (mine.choices.length ? '<br>' + mine.choices.map(function (id, i) { return esc((mine.choices.length > 1 ? ordinal(i + 1) + ' choice: ' : '') + opLabel(b, id)); }).join('<br>') : '') + '</div>'
-      : '<div class="st none">' + (b.soon ? 'Bidding isn\'t open yet. You\'ll get an email when it is.'
+      : '<div class="st none">' + (b.soon ? 'Bid isn\'t open yet.'
           : b.closed ? 'You didn\'t bid.' : 'You haven\'t bid on this.') + '</div>';
     var head = b.soon ? 'Opens ' + when(b.opens) + ' \u00b7 ' + until(b.opens)
       : b.closed ? b.closed
