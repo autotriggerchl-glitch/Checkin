@@ -24,7 +24,7 @@
 // PAGE_VERSION must change whenever the page changes, or nothing here
 // fires. Bump it in the same edit.
 // ---------------------------------------------------------------------
-var PAGE_VERSION = '2026-11-25c';
+var PAGE_VERSION = '2026-11-30a';
 (function () {
   var checking = false, last = 0, found = '';
   function bar(v) {
@@ -138,6 +138,7 @@ var PAGE_VERSION = '2026-11-25c';
   .me small { color: var(--muted); font-size: 14px; }
   .bid { background: var(--card); border-radius: 10px; margin: 0 0 12px; overflow: hidden; box-shadow: 0 1px 0 rgba(20, 40, 75, .12); border-left: 5px solid var(--gold); }
   .bid.closed { border-left-color: var(--line); }
+  .bid.bd.soon { border-left-style: dashed; border-left-color: var(--navy); }
   .bid .hd { padding: 12px 14px 0; }
   .bid .hd b { display: block; font: 700 19px/1.25 "Zilla Slab", Georgia, serif; }
   .bid .hd small { color: var(--muted); font-size: 14.5px; }
@@ -311,6 +312,15 @@ var PAGE_VERSION = '2026-11-25c';
   var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   function md(s) { var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? DOW[new Date(+m[1], +m[2] - 1, +m[3]).getDay()] + ' ' + (+m[2]) + '/' + (+m[3]) : s; }
   function when(t) { var d = new Date(t); return DOW[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate() + ' at ' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2); }
+  // "3 days left" is the wrong way round for something that hasn't
+  // started: that one counts down to the opening, not to a deadline.
+  function until(t) {
+    var m = Math.round((t - Date.now()) / 60000);
+    if (m <= 0) return 'any moment now';
+    if (m < 60) return 'in ' + m + ' min';
+    var h = Math.round(m / 60);
+    return h < 48 ? 'in ' + h + ' hours' : 'in ' + Math.round(h / 24) + ' days';
+  }
   function left(t) { var m = Math.round((t - Date.now()) / 60000); if (m <= 0) return 'Closed'; if (m < 60) return m + ' min left'; var h = Math.round(m / 60); return h < 48 ? h + ' hours left' : Math.round(h / 24) + ' days left'; }
   function initials(n) { var w = String(n || '').replace(/^(Lt|Sgt|Capt|Chief|Det|Ofc)\.?\s+/i, '').split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); }
   var toastT = null;
@@ -387,7 +397,11 @@ var PAGE_VERSION = '2026-11-25c';
   function sortOut(d) {
     var P = { needs: [], soon: [], tasksOpen: [], tasksDone: [], bidsOpen: [], bidsDone: [], times: d.times || [], classesMine: [], classesOpen: [], trainNeeds: 0 };
     (d.tasks || []).forEach(function (t) { (t.st === 'done' ? P.tasksDone : P.tasksOpen).push(t); });
-    (d.bids || []).forEach(function (b) { (b.closed ? P.bidsDone : P.bidsOpen).push(b); });
+    // One that hasn't opened yet carries a "closed" reason too ("This
+    // bid isn't open yet"), so it would have sat under Closed bids as
+    // though it were over. It gets its own group.
+    P.bidsSoon = [];
+    (d.bids || []).forEach(function (b) { (b.soon ? P.bidsSoon : b.closed ? P.bidsDone : P.bidsOpen).push(b); });
     var signed = function (c) { return c.seats.length || c.waits.length || (c.rpSeats || []).length || (c.rpWaits || []).length; };
     (d.classes || []).forEach(function (c) { if (c.cancelled) return; (signed(c) ? P.classesMine : P.classesOpen).push(c); });
     var add = function (rank, cls, text, sub, tab, id) { P.needs.push({ rank: rank, cls: cls, text: text, sub: sub, tab: tab, id: id }); };
@@ -409,6 +423,11 @@ var PAGE_VERSION = '2026-11-25c';
     P.bidsOpen.forEach(function (b) {
       if (!b.mine) add(4, 'warn', 'Shift bid open: ' + b.title, 'Bids close ' + when(b.closes), 'bids', 'bd-' + b.id);
       else P.soon.push({ at: '9', text: b.title + ': your bid is in', sub: 'Bids close ' + when(b.closes), tab: 'bids', id: 'bd-' + b.id });
+    });
+    // Coming up, not Needs you: there is nothing to do about it yet.
+    (P.bidsSoon || []).forEach(function (b) {
+      P.soon.push({ at: '8', text: 'Shift bid coming: ' + b.title,
+        sub: 'Opens ' + when(b.opens) + ' \u00b7 ' + until(b.opens), tab: 'bids', id: 'bd-' + b.id });
     });
     P.classesMine.forEach(function (c) {
       // Signed up isn't finished. In-Service is one date per topic, so
@@ -634,6 +653,7 @@ var PAGE_VERSION = '2026-11-25c';
   }
   function bidsPane(P) {
     return '<h2>Open shift bids <em>' + P.bidsOpen.length + '</em></h2>' + (P.bidsOpen.length ? P.bidsOpen.map(bidCard).join('') : '<p class="empty">No shift bids are open right now.</p>') +
+      (P.bidsSoon.length ? '<h2>Coming up <em>' + P.bidsSoon.length + '</em></h2>' + P.bidsSoon.map(bidCard).join('') : '') +
       finished('bids', 'Closed bids', P.bidsDone.map(bidCard).join(''), P.bidsDone.length);
   }
   function wire() {
@@ -972,12 +992,16 @@ var PAGE_VERSION = '2026-11-25c';
     var mine = b.mine;
     var status = mine
       ? '<div class="st in"><b>✓ Your bid is in</b> (' + esc(when(mine.at)) + ')' + (mine.choices.length ? '<br>' + mine.choices.map(function (id, i) { return esc((mine.choices.length > 1 ? ordinal(i + 1) + ' choice: ' : '') + opLabel(b, id)); }).join('<br>') : '') + '</div>'
-      : '<div class="st none">' + (b.closed ? 'You didn\'t bid.' : 'You haven\'t bid on this.') + '</div>';
-    return '<div class="bid bd' + (b.closed ? ' closed' : '') + (b.details ? ' has-more' : '') + '" id="c-bd-' + esc(b.id) + '"><div class="hd"><b>' + esc(b.title) + '</b><small>' +
-        esc(b.closed ? b.closed : 'Bids close ' + when(b.closes) + ' · ' + left(b.closes)) + '</small></div>' +
+      : '<div class="st none">' + (b.soon ? 'Bidding isn\'t open yet. You\'ll get an email when it is.'
+          : b.closed ? 'You didn\'t bid.' : 'You haven\'t bid on this.') + '</div>';
+    var head = b.soon ? 'Opens ' + when(b.opens) + ' \u00b7 ' + until(b.opens)
+      : b.closed ? b.closed
+      : 'Bids close ' + when(b.closes) + ' \u00b7 ' + left(b.closes);
+    return '<div class="bid bd' + (b.soon ? ' soon' : b.closed ? ' closed' : '') + (b.details ? ' has-more' : '') + '" id="c-bd-' + esc(b.id) + '"><div class="hd"><b>' + esc(b.title) + '</b><small>' +
+        esc(head) + '</small></div>' +
       '<ul class="ops">' + b.openings.map(function (o) { return '<li>' + esc(o.label) + (o.note ? '<small>' + esc(o.note) + '</small>' : '') + '</li>'; }).join('') + '</ul>' +
       (b.details ? '<p class="det">' + esc(b.details) + '</p>' : '') + status +
-      (b.closed ? '<div style="height:14px"></div>' : '<div class="acts"><button type="button" class="btn" data-bid="' + esc(b.id) + '">' + (mine ? 'Change my bid' : 'Put in a bid') + '</button>' +
+      (b.soon || b.closed ? '<div style="height:14px"></div>' : '<div class="acts"><button type="button" class="btn" data-bid="' + esc(b.id) + '">' + (mine ? 'Change my bid' : 'Put in a bid') + '</button>' +
         (mine ? '<button type="button" class="btn danger" data-wd="' + esc(b.id) + '">Withdraw my bid</button>' : '') + '</div>') + '</div>';
   }
   function classCard(c) {
