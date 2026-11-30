@@ -26,7 +26,7 @@
 // PAGE_VERSION must change whenever the page changes, or nothing here
 // fires. Bump it in the same edit.
 // ---------------------------------------------------------------------
-var PAGE_VERSION = '2026-11-25i';
+var PAGE_VERSION = '2026-11-29b';
 (function () {
   var checking = false, last = 0, found = '';
   function bar(v) {
@@ -599,7 +599,7 @@ var LOCK = (function () {
   var DEPT = 'Chelsea Police Department', PATCH = 'https://i.imgur.com/Yu7RJhS.png';
   var LAT = 42.3918, LON = -71.0328; // Chelsea, for the weather
   var POLL = 15000;
-  var PAGE_VERSION = '2026-11-25i';
+  var PAGE_VERSION = '2026-11-29b';
   var q = new URLSearchParams(location.search);
   var id = q.get('d') || '';
   var app = document.getElementById('app'), status = document.getElementById('status');
@@ -1051,8 +1051,10 @@ var LOCK = (function () {
             if (!rows || !rows.length) return '';
             return '<div class="rd"><div class="h"><span>' + label + '</span><span>' + n + '</span></div>' +
               '<div class="ppl miss">' + rows.map(function (p) {
+                // A row with no date still has a topic worth showing.
+                var meta = [p.d ? dayLabel(p.d) : '', p.t || ''].filter(Boolean).join(' · ');
                 return '<span class="chip ' + cls + '">' + (p.c ? '<i>' + esc(p.c) + '</i>' : '') + esc(p.n) +
-                  (p.d ? ' <small>' + esc(dayLabel(p.d)) + (p.t ? ' &middot; ' + esc(p.t) : '') + '</small>' : '') +
+                  (meta ? ' <small>' + esc(meta) + '</small>' : '') +
                   '</span>'; }).join('') +
               (more ? '<span class="chip">+' + more + ' more</span>' : '') + '</div></div>';
           };

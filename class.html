@@ -22,7 +22,7 @@
 // PAGE_VERSION must change whenever the page changes, or nothing here
 // fires. Bump it in the same edit.
 // ---------------------------------------------------------------------
-var PAGE_VERSION = '2026-11-29a';
+var PAGE_VERSION = '2026-11-29b';
 (function () {
   var checking = false, last = 0, found = '';
   function bar(v) {
@@ -723,7 +723,9 @@ function start() {
     if (st.finishing) return;
     // When the button says calendar, do it on the tap itself: a phone
     // will block the file if it arrives later on its own.
-    if (st.doneCal) { addToCalendar(); st.calJust = true; }
+    // Stamped, not flagged: someone who taps this and then backs out of
+    // the PIN prompt shouldn't have the next Done swallow its card.
+    if (st.doneCal) { addToCalendar(); st.calAt = Date.now(); }
     if (!st.pin && !myPass()) { pinAsk(hasPin() ? 'need' : 'new', '', { op: 'done', d: '' }); return; }
     send('done', '');
   }
@@ -1624,8 +1626,9 @@ function start() {
           setDirty(false); drawDone();
           // The calendar already opened on the tap, so don't follow it
           // with a card telling them to do the thing they just did.
-          if (isIS() || (res && res.noEmail)) saved = !st.calJust; else toast(res.message || 'Done!');
-          st.calJust = false;
+          var justCal = st.calAt && Date.now() - st.calAt < 60000;
+          if (isIS() || (res && res.noEmail)) saved = !justCal; else toast(res.message || 'Done!');
+          st.calAt = 0;
         }
         if (!st.queue.length) {
           st.cls = res.cls; st.today = res.today || st.today;
