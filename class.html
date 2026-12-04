@@ -22,7 +22,7 @@
 // PAGE_VERSION must change whenever the page changes, or nothing here
 // fires. Bump it in the same edit.
 // ---------------------------------------------------------------------
-var PAGE_VERSION = '2026-11-29b';
+var PAGE_VERSION = '2026-12-04a';
 (function () {
   var checking = false, last = 0, found = '';
   function bar(v) {
@@ -289,6 +289,12 @@ var PAGE_VERSION = '2026-11-29b';
   .grow b { font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.2; }
   .grow small { font-size: 11px; font-weight: 700; color: var(--wait); }
   .grow small.on { color: var(--ok); }
+  /* A topic this officer has been let off: still shown, so they can see
+     why they have fewer than everybody else, but nothing to tap. */
+  .grow.exempt b { color: var(--muted); text-decoration: line-through; }
+  .grow small.exoff { color: var(--muted); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  .gcell.none.exempt { background: repeating-linear-gradient(45deg, #F3F5F9, #F3F5F9 3px, #E8ECF3 3px, #E8ECF3 6px); }
+  .glegend b.exkey { background: repeating-linear-gradient(45deg, #F3F5F9, #F3F5F9 3px, #E8ECF3 3px, #E8ECF3 6px); }
   .gcell { min-height: 56px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card);
     color: var(--ink); font: inherit; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 2px; padding: 4px 2px; cursor: pointer; text-align: center; }
@@ -453,6 +459,28 @@ function start() {
 
   // Picks live on this phone until they're confirmed, so a locked screen
   // or a stray reload doesn't throw away a careful set of choices.
+  // The topics this person has been let off. They still do the rest:
+  // an exempt topic just stops being something they have to book.
+  function myEx() {
+    if (!st.me || !st.cls) return [];
+    var all = st.cls.ex || {};
+    var call = String(st.me.call || '').toUpperCase();
+    var key = call ? 'c:' + call : 'n:' + String(st.me.name || '').toLowerCase().replace(/[^a-z]/g, '');
+    var want = all[key] || [];
+    if (!want.length) return [];
+    var low = {};
+    want.forEach(function (t) { low[String(t).toLowerCase()] = 1; });
+    return (st.cls.topics || []).filter(function (t) { return low[String(t).toLowerCase()]; });
+  }
+  function isEx(topic) {
+    var low = String(topic || '').toLowerCase();
+    return myEx().some(function (t) { return String(t).toLowerCase() === low; });
+  }
+  // The topics they actually have to book.
+  function myNeed() {
+    return (st.cls && st.cls.topics ? st.cls.topics : []).filter(function (t) { return !isEx(t); });
+  }
+
   function pickKey() { return st.me ? 'ci-pick-' + DATA.c + '-' + st.me.name + '|' + st.me.call : ''; }
   function savePicks() {
     if (!st.me) return;
@@ -704,7 +732,7 @@ function start() {
     // actually true, and offer the thing that is actually left to do:
     // the rest of the topics, or the calendar once they are all picked.
     if (isIS()) {
-      var tops = st.cls.topics || [];
+      var tops = myNeed();
       var left = tops.filter(function (g) { return !myStatus(g).seat; });
       st.doneCal = !left.length && myDates().length > 0;
       if (say) say.textContent = left.length
@@ -769,13 +797,19 @@ function start() {
       : '<div class="card"><h2><i>1</i> &nbsp;Who are you?</h2><div id="who"></div></div>';
 
     if (st.me && isIS()) {
-      var left = groups.filter(function (g) { return !myStatus(g).seat; });
+      var need = myNeed(), exMine = myEx();
+      var left = need.filter(function (g) { return !myStatus(g).seat; });
+      var exLine = exMine.length
+        ? '<div class="banner mine">You are <b>exempt</b> from ' + exMine.map(esc).join(', ') +
+          ', so ' + (exMine.length === 1 ? "that one isn't" : "those aren't") + ' yours to book.</div>'
+        : '';
       // The checklist at the top says which ones are left, so this says
       // how far along they are and nothing more.
-      if (!left.length) html += '<div class="banner mine">All ' + groups.length + ' topics booked. You\'re done!</div>';
-      else if (!onGrid) html += '<div class="banner ' + (left.length < groups.length ? 'mine' : 'none') + '">' +
-        (groups.length - left.length) + ' of ' + groups.length + ' topics booked. ' +
+      if (!left.length) html += exLine + '<div class="banner mine">All ' + need.length + ' topics booked. You\'re done!</div>';
+      else if (!onGrid) html += exLine + '<div class="banner ' + (left.length < need.length ? 'mine' : 'none') + '">' +
+        (need.length - left.length) + ' of ' + need.length + ' topics booked. ' +
         (left.length === 1 ? 'One to go.' : left.length + ' to go.') + '</div>';
+      else html += exLine;
     } else if (st.me && doneMe()) {
       html += '<div class="banner none">You\'ve already completed this training, so you can\'t sign up to attend. You can sign up as a <b>role player</b> on any date below.</div>';
     } else if (st.me) {
@@ -1048,6 +1082,7 @@ function start() {
   function weekFree(plan, w) {
     var out = [];
     plan.rows.forEach(function (g) {
+      if (isEx(g)) return;                 // not theirs to book
       if (myStatus(g).seat) return;
       if (Object.keys(calPick).some(function (id) {
         var x = st.cls.dates.filter(function (y) { return y.id === id; })[0];
@@ -1075,14 +1110,21 @@ function start() {
     });
     plan.rows.forEach(function (g) {
       var m = myStatus(g);
+      var off = isEx(g);
       var pickedHere = Object.keys(calPick).map(function (id) {
         return st.cls.dates.filter(function (y) { return y.id === id; })[0];
       }).filter(function (x) { return x && x.topic === g; })[0];
-      html += '<div class="gstick grow"><b>' + esc(g) + '</b>' +
-        (m.seat ? '<small class="on">\u2713 ' + esc(shortDay(m.seat.date)) + '</small>'
+      html += '<div class="gstick grow' + (off ? ' exempt' : '') + '"><b>' + esc(g) + '</b>' +
+        (off ? '<small class="exoff">Exempt</small>'
+          : m.seat ? '<small class="on">\u2713 ' + esc(shortDay(m.seat.date)) + '</small>'
           : pickedHere ? '<small class="on">Picked ' + esc(shortDay(pickedHere.date)) + '</small>'
           : m.wait ? '<small>Waitlisted</small>'
           : st.me ? '<small>Not picked</small>' : '') + '</div>';
+      if (off) {
+        // Nothing for them to do on this row, so nothing to tap.
+        plan.weeks.forEach(function () { html += '<div class="gcell none exempt" aria-hidden="true">\u2013</div>'; });
+        return;
+      }
       plan.weeks.forEach(function (w) {
         var list = plan.cells[g + '\u0000' + w] || [];
         if (!list.length) { html += '<div class="gcell none" aria-hidden="true">\u2013</div>'; return; }
@@ -1107,6 +1149,7 @@ function start() {
       '<span><b style="background:var(--okbg);border-color:var(--ok)"></b>Yours</span>' +
       '<span><b style="background:var(--navy);border-color:var(--navy)"></b>Picked</span>' +
       '<span><b style="background:#F3F5F9"></b>Full</span>' +
+      (myEx().length ? '<span><b class="exkey"></b>Exempt</span>' : '') +
       (showSquads() ? '<span>A-off / B-off \u2014 the squad that\'s off</span>' : '') + '</div>';
     if (plan.weeks.length > 2) html += '<p class="ghint">Swipe the grid sideways for later weeks. <b>Take week</b> books a whole week at once.</p>';
 
@@ -1164,7 +1207,7 @@ function start() {
     var picked = Object.keys(calPick).map(function (id) {
       return st.cls.dates.filter(function (x) { return x.id === id; })[0];
     }).filter(Boolean);
-    return (st.cls.topics || []).filter(function (g) {
+    return myNeed().filter(function (g) {
       if (myStatus(g).seat) return false;
       return !picked.some(function (d) { return d.topic === g; });
     });
@@ -1196,7 +1239,7 @@ function start() {
       (left.length
         ? '<p class="note" style="margin:0">You\'d still need <b>' + esc(andList(left)) + '</b>.</p>' +
           '<p class="note" style="margin:10px 0 0">You don\'t have to do it all now \u2014 you can come back and pick the rest any time' + until + '.</p>'
-        : '<p class="note" style="margin:0">That\'s <b>all ' + (st.cls.topics || []).length + ' topics</b>. When you\'re finished, tap <b>Done</b> to save them.</p>') +
+        : '<p class="note" style="margin:0">That\'s <b>all ' + myNeed().length + ' topics</b>. When you\'re finished, tap <b>Done</b> to save them.</p>') +
       '<div class="pinbtns"><button type="button" class="btn ghost" id="cal-keep">Keep picking</button>' +
         '<button type="button" class="btn" id="cal-go">Sign up</button></div></div>';
     ov.hidden = false;
