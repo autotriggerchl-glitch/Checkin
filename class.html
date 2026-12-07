@@ -22,7 +22,7 @@
 // PAGE_VERSION must change whenever the page changes, or nothing here
 // fires. Bump it in the same edit.
 // ---------------------------------------------------------------------
-var PAGE_VERSION = '2026-12-04a';
+var PAGE_VERSION = '2026-12-07a';
 (function () {
   var checking = false, last = 0, found = '';
   function bar(v) {
@@ -112,6 +112,9 @@ var PAGE_VERSION = '2026-12-04a';
   .note { color: var(--muted); font-size: 15px; }
   .banner { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; font-size: 15px; font-weight: 600; }
   .banner.closed { background: var(--errbg); color: var(--err); }
+  /* Past the deadline but still open for anything unbooked. */
+  .banner.locked { background: #FFF6E3; color: #8A5A00; border: 1px solid #E8CC8E; }
+  .note.lockout { color: #8A5A00; font-weight: 600; }
   .banner.mine { background: var(--okbg); color: var(--ok); }
   .banner.none { background: var(--waitbg); color: var(--wait); }
   .stop { text-align: center; padding: 30px 18px; }
@@ -687,11 +690,17 @@ function start() {
   }
   function rpOf(d) { return { seat: (d.rp || []).some(isMe), wait: (d.rpWait || []).map(isMe).indexOf(true) }; }
 
+  // Past the deadline with locking on, the class is NOT closed: they
+  // can still pick a date for anything they haven't booked. What they
+  // can't do is move or drop a date they already hold.
+  function lockedNow() { return !!(st.cls && st.cls.locked); }
+  var LOCK_SAY = 'Contact the training coordinator to change this.';
+
   function closedReason() {
     var c = st.cls;
     if (c.cancelled) return 'This class was cancelled.';
     if (!c.open) return 'Sign-ups are closed. See the training officer to make a change.';
-    if (c.deadline && st.today > c.deadline) return 'The sign-up deadline has passed. See the training officer to make a change.';
+    if (c.deadline && st.today > c.deadline && !lockedNow()) return 'The sign-up deadline has passed. See the training officer to make a change.';
     return '';
   }
 
@@ -791,6 +800,8 @@ function start() {
         (c.deadline && !closed ? '<p class="meta"><b>Sign up by ' + esc(day(c.deadline)) + '.</b></p>' : '') +
       '</div>';
     if (closed) html += '<div class="banner closed">' + esc(closed) + '</div>';
+    else if (lockedNow()) html += '<div class="banner locked">' + esc(st.cls.lockWhy ||
+      'The sign-up deadline has passed. You can still pick a date for anything you haven\'t booked yet, but a date you already have can\'t be changed here - please contact the training coordinator.') + '</div>';
 
     html += st.me
       ? '<div class="card whoslim"><div id="who"></div></div>'
@@ -1378,7 +1389,11 @@ function start() {
       var confirmKey = function (op) { return op + '|' + d.id; };
       if (seatHere) {
         b = '<span class="state ok">You\'re signed up for this date.</span>' +
-          (st.confirm === confirmKey('drop')
+          (lockedNow()
+            ? '<div class="actrow">' +
+                '<button type="button" class="btn ghost" data-cal1="' + d.id + '">Add to my calendar</button>' +
+                '<span class="note lockout">' + esc(LOCK_SAY) + '</span></div>'
+            : st.confirm === confirmKey('drop')
             ? '<button type="button" class="btn warn" data-op="drop" data-d="' + d.id + '"' + (busy ? ' disabled' : '') + '>Tap again to drop out</button>'
             : '<div class="actrow">' +
                 '<button type="button" class="btn ghost" data-cal1="' + d.id + '">Add to my calendar</button>' +
@@ -1399,7 +1414,11 @@ function start() {
         b = '<span class="state ok">Picked. Confirm it below.</span>';
       } else if (left > 0) {
         var sw = !!mine.seat;
-        b = '<button type="button" class="btn' + (sw ? ' ghost' : '') + '" data-op="join" data-d="' + d.id + '"' + (busy ? ' disabled' : '') + '>' +
+        // Locked: switching away from a date they already hold is the
+        // one thing they cannot do, so don't offer the button.
+        b = (sw && lockedNow())
+          ? '<span class="note lockout" style="flex:1 1 100%">You already have <b>' + esc(shortDay(mine.seat.date)) + '</b> for this. ' + esc(LOCK_SAY) + '</span>'
+          : '<button type="button" class="btn' + (sw ? ' ghost' : '') + '" data-op="join" data-d="' + d.id + '"' + (busy ? ' disabled' : '') + '>' +
               (busy ? 'Saving…' : (sw ? 'Switch to this ' : 'Sign up for this ') + (timeFirst ? 'time' : 'date')) + '</button>';
       } else if (isIS()) {
         // Every topic runs on several dates, so a full one just means
