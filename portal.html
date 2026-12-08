@@ -24,7 +24,7 @@
 // PAGE_VERSION must change whenever the page changes, or nothing here
 // fires. Bump it in the same edit.
 // ---------------------------------------------------------------------
-var PAGE_VERSION = '2026-11-30b';
+var PAGE_VERSION = '2026-12-08a';
 (function () {
   var checking = false, last = 0, found = '';
   function bar(v) {
@@ -243,6 +243,17 @@ var PAGE_VERSION = '2026-11-30b';
   .line:first-child { border-top: 0; } .line.none { cursor: default; }
   .line .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
   .dot.bad { background: var(--err); } .dot.warn { background: var(--gold); } .dot.ok { background: var(--ok); }
+  /* Changes since they last looked: the unread ones stand out, the
+     rest stay readable for a fortnight. */
+  .lines.news .line { cursor: default; min-height: 52px; }
+  .lines.news .line.fresh { background: rgba(200, 166, 75, .10); }
+  .lines.news .line.fresh b { font-weight: 800; }
+  h2 em.hot { background: var(--err); color: #fff; border-radius: 999px; padding: 1px 8px; font-style: normal; font-size: 13px; }
+  .note.good { color: var(--ok); }
+  .note.warn { color: var(--gold); }
+  details.how { margin-top: 10px; }
+  details.how summary { cursor: pointer; font-weight: 700; font-size: 15px; padding: 4px 0; }
+  #cal-url { font-size: 13px; }
   .line .lt { flex: 1; min-width: 0; } .line b { display: block; font-size: 16px; line-height: 1.25; } .line small { display: block; color: var(--muted); font-size: 14px; }
   .line .chev { flex: none; color: var(--muted); font-size: 22px; }
   .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .pane-head h2 { flex: 1; }
@@ -549,7 +560,29 @@ var PAGE_VERSION = '2026-11-30b';
       '<h2>Needs you <em>' + P.needs.length + '</em></h2>' +
       (P.needs.length ? '<div class="lines">' + P.needs.map(function (x) { return lineHtml(x); }).join('') + '</div>'
         : '<div class="lines"><div class="line none"><span class="dot ok"></span><span class="lt"><b>You\'re all caught up</b><small>Nothing is waiting on you right now.</small></span></div></div>') +
-      (P.soon.length ? '<h2>Coming up</h2><div class="lines">' + P.soon.map(function (x) { return lineHtml(x, 'ok'); }).join('') + '</div>' : '');
+      (P.soon.length ? '<h2>Coming up</h2><div class="lines">' + P.soon.map(function (x) { return lineHtml(x, 'ok'); }).join('') + '</div>' : '') +
+      newsHtml();
+  }
+
+  // Changes the training office made to your dates. The portal says it
+  // too, because an email is easy to miss.
+  function newsHtml() {
+    var n = st.data.news || [];
+    if (!n.length) return '';
+    var fresh = +st.data.newsNew || 0;
+    return '<h2>Since you last looked' + (fresh ? ' <em class="hot">' + fresh + '</em>' : '') + '</h2>' +
+      '<div class="lines news">' + n.map(function (x, i) {
+        return '<div class="line' + (i < fresh ? ' fresh' : '') + '">' +
+          '<span class="dot' + (i < fresh ? ' warn' : '') + '"></span>' +
+          '<span class="lt"><b>' + esc(x.text) + '</b><small>' + esc([x.sub, ago(x.at)].filter(Boolean).join(' \u00b7 ')) + '</small></span></div>';
+      }).join('') + '</div>';
+  }
+  function ago(at) {
+    var s = Math.max(0, Math.round((Date.now() - at) / 1000));
+    if (s < 3600) { var m = Math.round(s / 60); return m <= 1 ? 'just now' : m + ' minutes ago'; }
+    if (s < 86400) { var h = Math.round(s / 3600); return h === 1 ? 'an hour ago' : h + ' hours ago'; }
+    var d = Math.round(s / 86400);
+    return d === 1 ? 'yesterday' : d + ' days ago';
   }
   function finished(key, label, html, n) {
     if (!n) return '';
@@ -689,7 +722,8 @@ var PAGE_VERSION = '2026-11-30b';
   function openAccount() {
     var ov = $('ov'), d = st.data;
     ov.innerHTML = '<div class="card"><h1>' + esc(d.me.name) + '</h1><p class="note">' + esc([d.me.call, d.email].filter(Boolean).join(' · ')) + '</p>' +
-      '<div class="menu"><button type="button" class="btn ghost" id="am-pin">Change PIN</button><button type="button" class="btn ghost" id="am-ref">Refresh</button>' +
+      '<div class="menu"><button type="button" class="btn ghost" id="am-cal">Put my dates in my calendar</button>' +
+      '<button type="button" class="btn ghost" id="am-pin">Change PIN</button><button type="button" class="btn ghost" id="am-ref">Refresh</button>' +
       '<button type="button" class="btn danger" id="am-out">Sign out</button></div>' +
       '<div class="btns"><button type="button" class="btn" id="am-x">Close</button></div></div>';
     ov.hidden = false;
@@ -698,6 +732,57 @@ var PAGE_VERSION = '2026-11-30b';
     $('am-pin').onclick = function () { ov.hidden = true; openChangePin(); };
     $('am-ref').onclick = function () { ov.hidden = true; loadHome(); toast('Up to date.'); };
     $('am-out').onclick = function () { ov.hidden = true; signOut(); };
+    $('am-cal').onclick = function () { ov.hidden = true; openCalendar(); };
+  }
+
+  // Subscribe once and every class date and approved training time
+  // turns up in their own calendar - and stays right when a date moves,
+  // which tapping "add to my calendar" on each one never did.
+  function openCalendar(url) {
+    var ov = $('ov');
+    var show = function (u, said) {
+      ov.innerHTML = '<div class="card"><h1>Your dates, in your calendar</h1>' +
+        '<p class="note">Subscribe once. Every class date you have, and every training time that has been approved, ' +
+        'shows up in your calendar - and keeps itself right if a date changes. Only your own dates are in it.</p>' +
+        (said ? '<p class="note good">' + esc(said) + '</p>' : '') +
+        '<label class="field"><span>Your private calendar address</span>' +
+          '<input id="cal-url" readonly value="' + esc(u) + '"></label>' +
+        '<div class="menu"><button type="button" class="btn" id="cal-copy">Copy the address</button></div>' +
+        '<details class="how"><summary>How to add it</summary>' +
+          '<p class="note"><b>iPhone:</b> Settings &rsaquo; Apps &rsaquo; Calendar &rsaquo; Calendar Accounts &rsaquo; Add Account &rsaquo; Other &rsaquo; Add Subscribed Calendar, then paste it.</p>' +
+          '<p class="note"><b>Android / Google Calendar:</b> open Google Calendar on a computer, then Other calendars &rsaquo; + &rsaquo; From URL, and paste it.</p>' +
+          '<p class="note">Calendars check for changes on their own schedule, usually a few times a day - so a change you make now may take a few hours to show up there.</p>' +
+        '</details>' +
+        '<p class="note warn" style="margin-top:10px">Treat it like a password: anybody with this address can see your dates. ' +
+        'If you ever share it by mistake, make a new one and the old address stops working.</p>' +
+        '<div class="btns"><button type="button" class="btn ghost" id="cal-new">Make a new address</button>' +
+          '<button type="button" class="btn" id="cal-x">Close</button></div></div>';
+      ov.hidden = false;
+      ov.onclick = function (e) { if (e.target === ov) ov.hidden = true; };
+      $('cal-x').onclick = function () { ov.hidden = true; };
+      $('cal-copy').onclick = function () {
+        var box = $('cal-url');
+        box.select(); box.setSelectionRange(0, 99999);
+        var done = function () { toast('Address copied.'); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(box.value).then(done, done);
+        else { try { document.execCommand('copy'); done(); } catch (e) { toast('Press and hold to copy it.', true); } }
+      };
+      $('cal-new').onclick = function () {
+        if (!confirm('Make a new address? The one you have now stops working, and you would add the new one to your calendar.')) return;
+        ask(true);
+      };
+    };
+    var ask = function (reset) {
+      ov.innerHTML = '<div class="card"><h1>One moment</h1><p class="note">Getting your calendar address\u2026</p></div>';
+      ov.hidden = false;
+      api('portalCal', { email: st.email, token: st.token, reset: !!reset })
+        .then(function (res) {
+          if (res && res.pin) { ov.hidden = true; signOut(); return; }
+          if (!res || !res.ok) { ov.hidden = true; toast((res && res.message) || 'That didn\'t work.', true); return; }
+          show(res.url, res.reset ? 'New address made. The old one has stopped working.' : '');
+        }, function () { ov.hidden = true; toast('That didn\'t work. Try again.', true); });
+    };
+    if (url) show(url, ''); else ask(false);
   }
 
   // ---------- Request a time (trainings over a date range, like pistol quals) ----------
