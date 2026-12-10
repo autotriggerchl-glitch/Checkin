@@ -506,11 +506,12 @@ var PAGE_VERSION = '2026-12-08a';
       (s.location ? '<p class="note">' + esc(s.location) + '</p>' : '') +
       (s.seats ? '<p class="note">' + (s.taken || 0) + ' of ' + s.seats + ' seats · ' + (left ? left + ' left' : 'full') + '</p>' : '') +
       '<div class="menu">' +
-        (canChange ? '<button type="button" class="btn ghost" id="sd-change">' + esc(changeLabel) + '</button>'
-                   : '<button type="button" class="btn ghost" id="sd-ask">Request a new date</button>') +
+        (canChange ? '<button type="button" class="btn ghost" id="sd-change">' + esc(changeLabel) + '</button>' : '') +
         '<button type="button" class="btn ghost" id="sd-cal">Add this date to my calendar</button>' +
       '</div>' +
-      (canChange ? '' : '<p class="note">The deadline has passed, so this date is yours until the training officer moves it.</p>') +
+      // After the deadline the date is settled here. Anyone who has to
+      // move speaks to the training coordinator, who can still do it.
+      (canChange ? '' : '<p class="note">The deadline has passed, so this date is yours. If you have to change it, speak to ' + esc(HELP_WHO) + '.</p>') +
       // Just show them. A button to reveal a list is a tap for nothing.
       (others.length
         ? '<p class="note" style="margin:14px 0 4px"><b>Who else is going (' + others.length + ')</b></p><ul class="who">' +
@@ -524,30 +525,9 @@ var PAGE_VERSION = '2026-12-08a';
       ov.hidden = true;
       window.open('class.html?c=' + encodeURIComponent(c.c) + '&k=' + encodeURIComponent(c.k), '_blank', 'noopener');
     };
-    if ($('sd-ask')) $('sd-ask').onclick = function () { seatAsk(c, s); };
     $('sd-cal').onclick = function () { oneDateIcs(c, s); ov.hidden = true; toast('Calendar file saved.'); };
   }
 
-  function seatAsk(c, s) {
-    var ov = $('ov');
-    ov.innerHTML = '<div class="card"><h1>Request a new date</h1>' +
-      '<p class="note">The deadline has passed, so the training officer has to move you. Say why and they\'ll come back to you — nothing changes until they do.</p>' +
-      '<label class="field"><span>Why you need to change</span>' +
-      '<textarea id="sa-why" rows="3" maxlength="300" placeholder="Court that morning"></textarea></label>' +
-      '<p class="err" id="sa-err"></p>' +
-      '<div class="btns"><button type="button" class="btn ghost" id="sa-x">Never mind</button>' +
-      '<button type="button" class="btn" id="sa-go">Send it</button></div></div>';
-    ov.hidden = false;
-    $('sa-x').onclick = function () { ov.hidden = true; };
-    $('sa-go').onclick = function () {
-      var why = ($('sa-why') || {}).value || '';
-      if (!why.trim()) { $('sa-err').textContent = 'Say why, so it can be decided.'; return; }
-      $('sa-go').disabled = true; $('sa-go').textContent = 'Sending…';
-      api('portalDateAsk', { email: st.email, token: st.token, c: c.c, k: c.k, d: s.id, why: why })
-        .then(function (res) { ov.hidden = true; toast((res && res.message) || 'Sent.', !(res && res.ok)); },
-              function () { ov.hidden = true; toast('That didn\'t send. Try again.', true); });
-    };
-  }
   function homePane(P) {
     var hr = new Date().getHours(), hi = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     var first = String(st.data.me.name || '').split(/\s+/)[0];
